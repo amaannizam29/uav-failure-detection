@@ -84,7 +84,7 @@ def main():
     print(f"Train windows {len(Xtr)}  Test windows {len(Xte)}")
 
     base = GradientBoostingClassifier(random_state=0)
-    clf = MultiOutputClassifier(base)
+    clf = MultiOutputClassifier(base, n_jobs=-1)
     clf.fit(Xtr, Ytr)
 
     # raw per-fault metrics on held-out windows

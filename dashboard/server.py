@@ -3,6 +3,7 @@ Operator hub backend (v2: adds command-out path).
 
 Serves the hub UI and APIs:
   GET /                       the hub client page
+  GET /api/health             liveness check for the host
   GET /api/flights            list flight CSVs (+ LIVE entry)
   GET /api/stream?flight=..   compute decision stream for one CSV (replay)
   GET /api/live               SSE: live decisions from MAVLink (telemetry IN)
@@ -39,7 +40,10 @@ from stream_core import (load_model, compute_stream, frame_from_window,  # noqa:
                          StreamState, WINDOW)
 
 RATE_HZ = 10
-PORT = 8000
+PORT = int(os.environ.get("PORT", "8000"))
+# Hosts such as Railway set PORT and route from outside the container, so listen
+# on every interface there. Local runs stay on loopback.
+HOST = os.environ.get("HOST") or ("0.0.0.0" if "PORT" in os.environ else "127.0.0.1")
 DATA_DIRS = ["data/raw", "data/multi"]
 LIVE_CONN = os.environ.get("MAVLINK_CONN", "udp:127.0.0.1:14550")
 CLIENT_HTML = os.path.join("dashboard", "operator_hub_client.html")
@@ -206,6 +210,8 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path in ("/", "/index.html"):
             return self._file(CLIENT_HTML, "text/html")
+        if u.path == "/api/health":
+            return self._json({"ok": True})
         if u.path == "/api/flights":
             return self._json({"flights": list_flights(), "live": "LIVE"})
         if u.path == "/api/stream":
@@ -261,10 +267,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     load_model()
-    print(f"Operator hub on http://localhost:{PORT}")
+    print(f"Operator hub on http://{HOST}:{PORT}", flush=True)
     print(f"Flights: {len(list_flights())} CSVs found")
     print(f"Live MAVLink: {LIVE_CONN} (telemetry in + command out)")
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
 
 
 if __name__ == "__main__":
